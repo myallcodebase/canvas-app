@@ -60,9 +60,8 @@ export class PinTool extends StateNode {
       })
     }
 
-    // Switch back to select and highlight the new pin
-    this.editor.setCurrentTool('select')
-    this.editor.select(pinId)
+    // Deselect so the cursor stays clean for the next click
+    this.editor.selectNone()
   }
 
   override onKeyDown(info: { key: string }) {
