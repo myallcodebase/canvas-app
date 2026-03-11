@@ -43,7 +43,7 @@ export interface PinBindingProps {
 
 // ─── App ───────────────────────────────────────────────────────────────────
 
-export type ActiveTool = 'select' | 'pin' | 'camera'
+export type ActiveTool = 'hand' | 'select' | 'pin' | 'camera'
 
 export interface AppState {
   pdf: LoadedPdf | null

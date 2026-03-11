@@ -18,7 +18,7 @@ export class PinTool extends StateNode {
   static override id = 'pin'
 
   override onEnter() {
-    this.editor.setCursor({ type: 'crosshair', rotation: 0 })
+    this.editor.setCursor({ type: 'cross', rotation: 0 })
   }
 
   override onExit() {

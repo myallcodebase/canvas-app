@@ -21,7 +21,7 @@ export class CameraTool extends StateNode {
   static override children = () => [CameraIdle, CameraDragging]
 
   override onEnter() {
-    this.editor.setCursor({ type: 'crosshair', rotation: 0 })
+    this.editor.setCursor({ type: 'cross', rotation: 0 })
   }
 
   override onExit() {

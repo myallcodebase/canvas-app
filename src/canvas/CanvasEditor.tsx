@@ -6,8 +6,7 @@ import { PdfPageShapeUtil } from './shapes/PdfPageShapeUtil'
 import { PinShapeUtil } from './shapes/PinShapeUtil'
 import { CameraTool } from './tools/CameraTool'
 import { PinTool } from './tools/PinTool'
-import { PdfUploader } from './ui/PdfUploader'
-import { Toolbar } from './ui/Toolbar'
+import { EmptyState, MenuBar } from './ui/MenuBar'
 
 const shapeUtils = [PdfPageShapeUtil, PinShapeUtil, CameraShapeUtil]
 const bindingUtils = [PinBindingUtil]
@@ -20,19 +19,19 @@ export function CanvasEditor() {
         shapeUtils={shapeUtils}
         bindingUtils={bindingUtils}
         tools={tools}
-        // Hide tldraw's default toolbar — we provide our own
         components={{
           Toolbar: null,
           StylePanel: null,
         }}
-        // Disable tldraw's context menu to keep things clean
         onMount={(editor) => {
-          // Lock the default page name
           editor.updatePage({ id: editor.getCurrentPageId(), name: 'Canvas' })
+          editor.setCurrentTool('hand')
+          // Wheel scroll pans by default; Ctrl+scroll still zooms (tldraw handles it)
+          editor.setCameraOptions({ wheelBehavior: 'pan' })
         }}
       >
-        <PdfUploader />
-        <Toolbar />
+        <MenuBar />
+        <EmptyState />
       </Tldraw>
     </div>
   )

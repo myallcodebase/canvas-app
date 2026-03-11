@@ -4,7 +4,7 @@ import type { ActiveTool, AppState, LoadedPdf } from '@/types'
 export const useAppStore = create<AppState>((set) => ({
   pdf: null,
   isLoadingPdf: false,
-  activeTool: 'select',
+  activeTool: 'hand',
 
   setPdf: (pdf: LoadedPdf | null) => set({ pdf }),
   setLoadingPdf: (isLoadingPdf: boolean) => set({ isLoadingPdf }),

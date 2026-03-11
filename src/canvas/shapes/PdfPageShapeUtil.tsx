@@ -1,37 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   BaseBoxShapeUtil,
-  type Editor,
   HTMLContainer,
-  resizeBox,
   type TLBaseShape,
-  type TLResizeInfo,
 } from 'tldraw'
 import { renderPage } from '@/pdf/PdfManager'
 import type { PdfPageShapeProps } from '@/types'
 
 export type PdfPageShape = TLBaseShape<'pdf-page', PdfPageShapeProps>
 
-function PdfPageComponent({ shape, editor }: { shape: PdfPageShape; editor: Editor }) {
+// Fixed high-res render scale for crisp text at all zoom levels.
+// PDF pages render once at 2× the base resolution and are scaled via CSS.
+const RENDER_SCALE = 2
+
+function PdfPageComponent({ shape }: { shape: PdfPageShape }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null)
-
-  // Derive render scale from tldraw's camera zoom + device pixel ratio
-  const zoom = editor.getZoomLevel()
-  const dpr = window.devicePixelRatio || 1
-  const scale = zoom * dpr
 
   useEffect(() => {
     let cancelled = false
 
-    renderPage(shape.props.pageIndex, scale).then((bmp) => {
+    renderPage(shape.props.pageIndex, RENDER_SCALE).then((bmp) => {
       if (!cancelled) setBitmap(bmp)
     })
 
     return () => {
       cancelled = true
     }
-  }, [shape.props.pageIndex, scale])
+  }, [shape.props.pageIndex])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -74,27 +70,16 @@ export class PdfPageShapeUtil extends BaseBoxShapeUtil<PdfPageShape> {
     return { pageIndex: 0, w: 595, h: 842 }
   }
 
-  override canBind() {
-    return false
-  }
-
-  override canResize() {
-    return false
-  }
-
-  override canEdit() {
-    return false
-  }
+  override canBind() { return false }
+  override canResize() { return false }
+  override canEdit() { return false }
+  override hideSelectionBoundsFg() { return true }
+  override hideSelectionBoundsBg() { return true }
 
   override component(shape: PdfPageShape) {
-    return <PdfPageComponent shape={shape} editor={this.editor} />
+    return <PdfPageComponent shape={shape} />
   }
 
-  override indicator(shape: PdfPageShape) {
-    return <rect width={shape.props.w} height={shape.props.h} />
-  }
-
-  override onResize(shape: PdfPageShape, info: TLResizeInfo<PdfPageShape>) {
-    return resizeBox(shape, info)
-  }
+  // No indicator — PDF pages should have no selection ring
+  override indicator() { return null }
 }
