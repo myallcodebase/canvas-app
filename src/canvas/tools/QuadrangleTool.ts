@@ -11,6 +11,7 @@ const MIN_SIZE = 10
  *
  * After each draw the tool stays active so the user can immediately
  * draw another shape without re-selecting the tool.
+ * A plain click (no drag) discards the stub and switches to select.
  */
 export class QuadrangleTool extends StateNode {
   static override id = 'quadrangle'
@@ -43,11 +44,13 @@ class QuadrangleDragging extends StateNode {
 
   private shapeId = createShapeId()
   private origin = new Vec(0, 0)
+  private hasDragged = false
 
   override onEnter() {
     const { x, y } = this.editor.inputs.currentPagePoint
     this.origin = new Vec(x, y)
     this.shapeId = createShapeId()
+    this.hasDragged = false
 
     this.editor.createShape<QuadrangleShape>({
       id: this.shapeId,
@@ -64,23 +67,30 @@ class QuadrangleDragging extends StateNode {
     const { x, y } = this.editor.inputs.currentPagePoint
     const { x: ox, y: oy } = this.origin
 
-    const left = Math.min(x, ox)
-    const top = Math.min(y, oy)
-    const w = Math.max(Math.abs(x - ox), MIN_SIZE)
-    const h = Math.max(Math.abs(y - oy), MIN_SIZE)
+    const w = Math.abs(x - ox)
+    const h = Math.abs(y - oy)
+
+    if (w > MIN_SIZE || h > MIN_SIZE) this.hasDragged = true
 
     this.editor.updateShape<QuadrangleShape>({
       id: this.shapeId,
       type: 'quadrangle',
-      x: left,
-      y: top,
-      props: { w, h },
+      x: Math.min(x, ox),
+      y: Math.min(y, oy),
+      props: { w: Math.max(w, MIN_SIZE), h: Math.max(h, MIN_SIZE) },
     })
   }
 
   override onPointerUp() {
-    const shape = this.editor.getShape(this.shapeId) as QuadrangleShape | undefined
+    if (!this.hasDragged) {
+      // Plain click with no drag — discard stub and switch to select
+      this.editor.deleteShape(this.shapeId)
+      this.editor.setCurrentTool('select')
+      this.parent.transition('idle')
+      return
+    }
 
+    const shape = this.editor.getShape(this.shapeId) as QuadrangleShape | undefined
     if (!shape || shape.props.w < MIN_SIZE || shape.props.h < MIN_SIZE) {
       this.editor.deleteShape(this.shapeId)
     }
