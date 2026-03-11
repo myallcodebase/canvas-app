@@ -32,6 +32,13 @@ export interface CameraShapeProps {
   h: number
 }
 
+export interface QuadrangleShapeProps {
+  p1: { x: number; y: number }
+  p2: { x: number; y: number }
+  p3: { x: number; y: number }
+  p4: { x: number; y: number }
+}
+
 // ─── Bindings ──────────────────────────────────────────────────────────────
 
 export interface PinBindingProps {
@@ -41,7 +48,7 @@ export interface PinBindingProps {
 
 // ─── App ───────────────────────────────────────────────────────────────────
 
-export type ActiveTool = 'hand' | 'select' | 'pin' | 'camera'
+export type ActiveTool = 'hand' | 'select' | 'pin' | 'camera' | 'quadrangle'
 
 export interface AppState {
   /** PDF loaded per tldraw page, keyed by tldraw page ID */

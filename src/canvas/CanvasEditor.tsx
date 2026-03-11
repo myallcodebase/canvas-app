@@ -7,13 +7,15 @@ import { PAGE_WIDTH } from './constants'
 import { CameraShapeUtil } from './shapes/CameraShapeUtil'
 import { PdfPageShapeUtil } from './shapes/PdfPageShapeUtil'
 import { PinShapeUtil } from './shapes/PinShapeUtil'
+import { QuadrangleShapeUtil } from './shapes/QuadrangleShapeUtil'
 import { CameraTool } from './tools/CameraTool'
 import { PinTool } from './tools/PinTool'
+import { QuadrangleTool } from './tools/QuadrangleTool'
 import { EmptyState, MenuBar } from './ui/MenuBar'
 
-const shapeUtils = [PdfPageShapeUtil, PinShapeUtil, CameraShapeUtil]
+const shapeUtils = [PdfPageShapeUtil, PinShapeUtil, CameraShapeUtil, QuadrangleShapeUtil]
 const bindingUtils = [PinBindingUtil]
-const tools = [PinTool, CameraTool]
+const tools = [PinTool, CameraTool, QuadrangleTool]
 
 /**
  * Watches for tldraw page switches and restores the correct camera constraints

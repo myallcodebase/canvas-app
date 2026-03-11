@@ -84,9 +84,6 @@ function PdfSection() {
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <span style={{ fontSize: 11, fontWeight: 600, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-        PDF
-      </span>
       {pdf ? (
         <>
           <span style={{ fontSize: 13, color: '#374151' }}>
@@ -165,6 +162,15 @@ const TOOLS: { id: ActiveTool; label: string; icon: React.ReactNode }[] = [
       </svg>
     ),
   },
+  {
+    id: 'quadrangle',
+    label: 'Quad',
+    icon: (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-label="Quadrangle" role="img">
+        <polygon points="3,18 7,4 21,6 17,21" />
+      </svg>
+    ),
+  },
 ]
 
 function DrawingSection() {
@@ -177,10 +183,7 @@ function DrawingSection() {
   }
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-      <span style={{ fontSize: 11, fontWeight: 600, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', marginRight: 4 }}>
-        Drawing
-      </span>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
       {TOOLS.map(({ id, label, icon }) => {
         const isActive = activeTool === id
         return (
@@ -192,20 +195,18 @@ function DrawingSection() {
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 5,
-              padding: '6px 10px',
+              justifyContent: 'center',
+              width: 32,
+              height: 32,
               borderRadius: 6,
               border: 'none',
               cursor: 'pointer',
-              fontSize: 13,
-              fontWeight: 500,
               background: isActive ? '#3b82f6' : 'transparent',
               color: isActive ? '#fff' : '#374151',
               transition: 'background 0.15s, color 0.15s',
             }}
           >
             {icon}
-            {label}
           </button>
         )
       })}
