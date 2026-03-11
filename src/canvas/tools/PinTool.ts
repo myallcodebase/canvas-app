@@ -31,6 +31,17 @@ export class PinTool extends StateNode {
   override onPointerDown() {
     const { x, y } = this.editor.inputs.currentPagePoint
 
+    // Find bindable shapes under the click point before creating anything
+    const targets = this.editor
+      .getShapesAtPoint({ x, y }, { hitInside: true, margin: 0 })
+      .filter((s) => BINDABLE_TYPES.has(s.type))
+
+    if (targets.length === 0) {
+      // Clicked on empty background — exit to select without placing a pin
+      this.editor.setCurrentTool('select')
+      return
+    }
+
     const pinId = createShapeId()
 
     // Place pin centred on click point
@@ -41,11 +52,6 @@ export class PinTool extends StateNode {
       y: y - PIN_SIZE / 2,
       props: { w: PIN_SIZE, h: PIN_SIZE },
     })
-
-    // Find only bindable shapes (quadrangles) under the click point
-    const targets = this.editor
-      .getShapesAtPoint({ x, y }, { hitInside: true, margin: 0 })
-      .filter((s) => s.id !== pinId && BINDABLE_TYPES.has(s.type))
 
     // Create a binding from the pin to each hit quadrangle
     for (const shape of targets) {
@@ -60,7 +66,7 @@ export class PinTool extends StateNode {
       })
     }
 
-    // Deselect so the cursor stays clean for the next click
+    // Stay in pin tool; deselect so the cursor stays clean for the next click
     this.editor.selectNone()
   }
 
