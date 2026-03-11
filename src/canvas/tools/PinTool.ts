@@ -3,16 +3,19 @@ import type { PinShape } from '../shapes/PinShapeUtil'
 
 const PIN_SIZE = 32
 
+/** Shape types that can be grouped by a pin and co-moved. */
+const BINDABLE_TYPES = new Set(['quadrangle'])
+
 /**
- * PinTool — click anywhere to drop a pin.
+ * PinTool — click on an overlapping area of quadrangles to pin them together.
  *
  * On placement:
  *   1. Create a PinShape centred on the click point.
- *   2. Find all shapes whose bounds contain the click point.
+ *   2. Find all quadrangle shapes whose bounds contain the click point.
  *   3. For each such shape, create a PinBinding (pin → shape).
  *
- * This makes those shapes "attached": moving one moves the others
- * via PinBindingUtil.onAfterChangeToShape.
+ * Moving any pinned quadrangle then co-moves all its siblings via
+ * PinBindingUtil.onAfterChangeToShape.
  */
 export class PinTool extends StateNode {
   static override id = 'pin'
@@ -39,13 +42,13 @@ export class PinTool extends StateNode {
       props: { w: PIN_SIZE, h: PIN_SIZE },
     })
 
-    // Detect shapes under the click (excluding the pin itself)
-    const shapesAtPoint = this.editor
+    // Find only bindable shapes (quadrangles) under the click point
+    const targets = this.editor
       .getShapesAtPoint({ x, y }, { hitInside: true, margin: 0 })
-      .filter((s) => s.id !== pinId && s.type !== 'pin')
+      .filter((s) => s.id !== pinId && BINDABLE_TYPES.has(s.type))
 
-    // Create bindings for each hit shape
-    for (const shape of shapesAtPoint) {
+    // Create a binding from the pin to each hit quadrangle
+    for (const shape of targets) {
       this.editor.createBinding({
         type: 'pin',
         fromId: pinId,
@@ -57,10 +60,8 @@ export class PinTool extends StateNode {
       })
     }
 
-    // Switch back to select after placing
+    // Switch back to select and highlight the new pin
     this.editor.setCurrentTool('select')
-
-    // Select the new pin so the user can see it was created
     this.editor.select(pinId)
   }
 

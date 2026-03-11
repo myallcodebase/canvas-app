@@ -16,7 +16,7 @@ export class QuadrangleShapeUtil extends BaseBoxShapeUtil<QuadrangleShape> {
     return { w: 100, h: 100 }
   }
 
-  override canBind() { return false }
+  override canBind({ bindingType }: { bindingType: string }) { return bindingType === 'pin' }
   override canEdit() { return false }
 
   override component(shape: QuadrangleShape) {
