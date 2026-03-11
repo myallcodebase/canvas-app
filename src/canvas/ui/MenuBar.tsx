@@ -50,6 +50,14 @@ function PdfSection() {
         }
         editor.createShapes(shapes)
 
+        // Keep PDF pages at the bottom of the z-stack so drawn shapes
+        // (pins, quadrangles, camera) are always rendered on top.
+        const pdfIds = editor
+          .getCurrentPageShapes()
+          .filter((s) => (s.type as string) === 'pdf-page')
+          .map((s) => s.id)
+        editor.sendToBack(pdfIds)
+
         const totalH = offsetY - PAGE_GAP
         setPageConstraintHeight(currentPageId, totalH)
 
