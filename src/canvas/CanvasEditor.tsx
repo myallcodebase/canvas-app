@@ -1,6 +1,9 @@
-import { Tldraw } from 'tldraw'
+import { useEffect, useRef } from 'react'
+import { Tldraw, useEditor } from 'tldraw'
 import 'tldraw/tldraw.css'
+import { useAppStore } from '@/store/appStore'
 import { PinBindingUtil } from './bindings/PinBindingUtil'
+import { PAGE_WIDTH } from './constants'
 import { CameraShapeUtil } from './shapes/CameraShapeUtil'
 import { PdfPageShapeUtil } from './shapes/PdfPageShapeUtil'
 import { PinShapeUtil } from './shapes/PinShapeUtil'
@@ -11,6 +14,48 @@ import { EmptyState, MenuBar } from './ui/MenuBar'
 const shapeUtils = [PdfPageShapeUtil, PinShapeUtil, CameraShapeUtil]
 const bindingUtils = [PinBindingUtil]
 const tools = [PinTool, CameraTool]
+
+/**
+ * Watches for tldraw page switches and restores the correct camera constraints
+ * for the newly active page (each page has its own PDF and bounds).
+ */
+function PageCameraSync() {
+  const editor = useEditor()
+  const { pageConstraintHeights } = useAppStore()
+  const prevPageIdRef = useRef(editor.getCurrentPageId())
+
+  useEffect(() => {
+    const cleanup = editor.store.listen(
+      () => {
+        const pageId = editor.getCurrentPageId()
+        if (pageId === prevPageIdRef.current) return
+        prevPageIdRef.current = pageId
+
+        const totalH = pageConstraintHeights[pageId]
+        if (totalH != null) {
+          editor.setCameraOptions({
+            wheelBehavior: 'pan',
+            constraints: {
+              bounds: { x: 0, y: 0, w: PAGE_WIDTH, h: totalH },
+              behavior: 'contain',
+              padding: { x: 48, y: 48 },
+              origin: { x: 0.5, y: 0.5 },
+              initialZoom: 'default',
+              baseZoom: 'default',
+            },
+          })
+        } else {
+          // New blank page — no constraints
+          editor.setCameraOptions({ wheelBehavior: 'pan' })
+        }
+      },
+      { scope: 'session' },
+    )
+    return cleanup
+  }, [editor, pageConstraintHeights])
+
+  return null
+}
 
 export function CanvasEditor() {
   return (
@@ -26,10 +71,10 @@ export function CanvasEditor() {
         onMount={(editor) => {
           editor.updatePage({ id: editor.getCurrentPageId(), name: 'Canvas' })
           editor.setCurrentTool('hand')
-          // Wheel scroll pans by default; Ctrl+scroll still zooms (tldraw handles it)
           editor.setCameraOptions({ wheelBehavior: 'pan' })
         }}
       >
+        <PageCameraSync />
         <MenuBar />
         <EmptyState />
       </Tldraw>

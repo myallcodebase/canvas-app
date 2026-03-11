@@ -17,17 +17,20 @@ function PdfPageComponent({ shape }: { shape: PdfPageShape }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null)
 
+  // shape.parentId is the tldraw page ID for top-level shapes
+  const tlPageId = shape.parentId as string
+
   useEffect(() => {
     let cancelled = false
 
-    renderPage(shape.props.pageIndex, RENDER_SCALE).then((bmp) => {
+    renderPage(shape.props.pageIndex, RENDER_SCALE, tlPageId).then((bmp) => {
       if (!cancelled) setBitmap(bmp)
     })
 
     return () => {
       cancelled = true
     }
-  }, [shape.props.pageIndex])
+  }, [shape.props.pageIndex, tlPageId])
 
   useEffect(() => {
     const canvas = canvasRef.current

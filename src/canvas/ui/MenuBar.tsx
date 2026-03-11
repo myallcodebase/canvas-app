@@ -1,20 +1,18 @@
 import { useCallback, useRef } from 'react'
-import { useEditor } from 'tldraw'
+import { useEditor, useValue } from 'tldraw'
 import { loadPdf } from '@/pdf/PdfManager'
 import { useAppStore } from '@/store/appStore'
 import type { ActiveTool } from '@/types'
+import { PAGE_GAP, PAGE_WIDTH } from '../constants'
 import type { PdfPageShape } from '../shapes/PdfPageShapeUtil'
-
-const PAGE_GAP = 24
-// All PDF pages are displayed at this fixed width (in tldraw units).
-// Height is calculated from the page's aspect ratio.
-const PAGE_WIDTH = 800
 
 // ── PDF section ──────────────────────────────────────────────────────────────
 
 function PdfSection() {
   const editor = useEditor()
-  const { pdf, isLoadingPdf, setPdf, setLoadingPdf } = useAppStore()
+  const currentPageId = useValue('currentPageId', () => editor.getCurrentPageId(), [editor])
+  const { pdfs, isLoadingPdf, setPdf, setPageConstraintHeight, setLoadingPdf } = useAppStore()
+  const pdf = pdfs[currentPageId]
   const inputRef = useRef<HTMLInputElement>(null)
 
   const handleFile = useCallback(
@@ -23,10 +21,10 @@ function PdfSection() {
       setLoadingPdf(true)
       try {
         const url = URL.createObjectURL(file)
-        const loaded = await loadPdf(url)
-        setPdf(loaded)
+        const loaded = await loadPdf(url, currentPageId)
+        setPdf(currentPageId, loaded)
 
-        // Remove any previously loaded PDF page shapes
+        // Remove any previously loaded PDF page shapes on this tldraw page
         const oldShapeIds = editor
           .getCurrentPageShapes()
           .filter((s) => (s.type as string) === 'pdf-page')
@@ -52,9 +50,10 @@ function PdfSection() {
         }
         editor.createShapes(shapes)
 
-        // Constrain the camera to the exact PDF content area so panning
-        // cannot go beyond the first/last page or outside the page width.
         const totalH = offsetY - PAGE_GAP
+        setPageConstraintHeight(currentPageId, totalH)
+
+        // Constrain the camera to the exact PDF content area for this page
         editor.setCameraOptions({
           wheelBehavior: 'pan',
           constraints: {
@@ -74,7 +73,7 @@ function PdfSection() {
         setLoadingPdf(false)
       }
     },
-    [editor, setPdf, setLoadingPdf],
+    [editor, currentPageId, setPdf, setPageConstraintHeight, setLoadingPdf],
   )
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -244,11 +243,13 @@ export function MenuBar() {
 }
 
 // ── Empty state overlay ──────────────────────────────────────────────────────
-// Shown centered on canvas when no PDF is loaded yet.
+// Shown centered on canvas when no PDF is loaded on the current page.
 
 export function EmptyState() {
-  const { pdf } = useAppStore()
-  if (pdf) return null
+  const editor = useEditor()
+  const currentPageId = useValue('currentPageId', () => editor.getCurrentPageId(), [editor])
+  const { pdfs } = useAppStore()
+  if (pdfs[currentPageId]) return null
 
   return (
     <div

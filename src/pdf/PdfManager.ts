@@ -3,30 +3,33 @@ import type { LoadedPdf, PdfPage } from '@/types'
 import { LruCache } from './lruCache'
 import { pdfjsLib } from './worker'
 
-// Cache up to 30 rendered bitmaps (page + scale keyed).
-// When evicted, close() frees GPU memory immediately.
-const bitmapCache = new LruCache<string, ImageBitmap>(30, (bmp) => bmp.close())
+// Per tldraw-page document map
+const docMap = new Map<string, PDFDocumentProxy>()
 
-let currentDoc: PDFDocumentProxy | null = null
+// Single bitmap cache keyed by `tlPageId@pageIndex@scale`
+const bitmapCache = new LruCache<string, ImageBitmap>(60, (bmp) => bmp.close())
 
-function cacheKey(pageIndex: number, scale: number): string {
-  return `${pageIndex}@${scale.toFixed(3)}`
+function cacheKey(tlPageId: string, pageIndex: number, scale: number): string {
+  return `${tlPageId}@${pageIndex}@${scale.toFixed(3)}`
 }
 
 /**
- * Load a PDF from a URL or object URL.
- * Returns metadata needed to create PdfPageShapes.
+ * Load a PDF for a specific tldraw page.
+ * Destroys any previous PDF document that was loaded on that page.
  */
-export async function loadPdf(url: string): Promise<LoadedPdf> {
-  // Destroy previous document to free memory
-  if (currentDoc) {
-    await currentDoc.destroy()
-    bitmapCache.clear()
-    currentDoc = null
+export async function loadPdf(url: string, tlPageId: string): Promise<LoadedPdf> {
+  const existing = docMap.get(tlPageId)
+  if (existing) {
+    await existing.destroy()
+    // Evict cached bitmaps for this tldraw page
+    for (const key of [...bitmapCache.keys()]) {
+      if (key.startsWith(`${tlPageId}@`)) bitmapCache.delete(key)
+    }
+    docMap.delete(tlPageId)
   }
 
   const doc = await pdfjsLib.getDocument({ url }).promise
-  currentDoc = doc
+  docMap.set(tlPageId, doc)
 
   const pages: PdfPage[] = []
   for (let i = 0; i < doc.numPages; i++) {
@@ -40,18 +43,22 @@ export async function loadPdf(url: string): Promise<LoadedPdf> {
 }
 
 /**
- * Render a PDF page at `scale` and return a cached ImageBitmap.
- * Rendering happens on the main thread but is async; PDF.js uses its worker
- * internally so the main thread is not blocked for decoding.
+ * Render a PDF page for a specific tldraw page at `scale`.
+ * Results are cached; cache is keyed by tlPageId + pageIndex + scale.
  */
-export async function renderPage(pageIndex: number, scale: number): Promise<ImageBitmap> {
-  const key = cacheKey(pageIndex, scale)
+export async function renderPage(
+  pageIndex: number,
+  scale: number,
+  tlPageId: string,
+): Promise<ImageBitmap> {
+  const key = cacheKey(tlPageId, pageIndex, scale)
   const cached = bitmapCache.get(key)
   if (cached) return cached
 
-  if (!currentDoc) throw new Error('No PDF loaded')
+  const doc = docMap.get(tlPageId)
+  if (!doc) throw new Error(`No PDF loaded for page ${tlPageId}`)
 
-  const page: PDFPageProxy = await currentDoc.getPage(pageIndex + 1)
+  const page: PDFPageProxy = await doc.getPage(pageIndex + 1)
   const viewport = page.getViewport({ scale })
 
   const canvas = document.createElement('canvas')
@@ -68,6 +75,6 @@ export async function renderPage(pageIndex: number, scale: number): Promise<Imag
   return bitmap
 }
 
-export function getPdfDocument(): PDFDocumentProxy | null {
-  return currentDoc
+export function getPdfDocument(tlPageId: string): PDFDocumentProxy | null {
+  return docMap.get(tlPageId) ?? null
 }

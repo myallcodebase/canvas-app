@@ -35,8 +35,6 @@ export interface CameraShapeProps {
 // ─── Bindings ──────────────────────────────────────────────────────────────
 
 export interface PinBindingProps {
-  // Offset from pin origin to the bound shape's origin at time of binding.
-  // Used to maintain relative position on co-movement.
   offsetX: number
   offsetY: number
 }
@@ -46,10 +44,14 @@ export interface PinBindingProps {
 export type ActiveTool = 'hand' | 'select' | 'pin' | 'camera'
 
 export interface AppState {
-  pdf: LoadedPdf | null
+  /** PDF loaded per tldraw page, keyed by tldraw page ID */
+  pdfs: Record<string, LoadedPdf>
+  /** Total canvas height of all PDF pages per tldraw page, for camera constraints */
+  pageConstraintHeights: Record<string, number>
   isLoadingPdf: boolean
   activeTool: ActiveTool
-  setPdf: (pdf: LoadedPdf | null) => void
+  setPdf: (tlPageId: string, pdf: LoadedPdf | null) => void
+  setPageConstraintHeight: (tlPageId: string, totalH: number) => void
   setLoadingPdf: (loading: boolean) => void
   setActiveTool: (tool: ActiveTool) => void
 }

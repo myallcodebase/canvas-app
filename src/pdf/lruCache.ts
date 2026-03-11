@@ -39,6 +39,18 @@ export class LruCache<K, V> {
     return this.cache.has(key)
   }
 
+  delete(key: K): void {
+    const value = this.cache.get(key)
+    if (value !== undefined) {
+      this.onEvict(value)
+      this.cache.delete(key)
+    }
+  }
+
+  keys(): IterableIterator<K> {
+    return this.cache.keys()
+  }
+
   clear(): void {
     for (const value of this.cache.values()) {
       this.onEvict(value)
