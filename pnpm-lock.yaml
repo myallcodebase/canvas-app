@@ -10,6 +10,9 @@ importers:
 
   .:
     dependencies:
+      '@tldraw/utils':
+        specifier: ^4.4.1
+        version: 4.4.1
       pdfjs-dist:
         specifier: ^5.5.207
         version: 5.5.207

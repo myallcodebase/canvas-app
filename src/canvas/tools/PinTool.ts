@@ -1,6 +1,7 @@
-import { createShapeId, StateNode } from 'tldraw'
+import { createShapeId, StateNode, type TLShapeId } from 'tldraw'
 import { useAppStore } from '@/store/appStore'
 import type { PinShape } from '../shapes/PinShapeUtil'
+import { setPinAboveBoundShapes } from './pinZOrder'
 
 const { setActiveTool } = useAppStore.getState()
 
@@ -57,8 +58,6 @@ export class PinTool extends StateNode {
       props: { w: PIN_SIZE, h: PIN_SIZE },
     })
 
-    this.editor.bringToFront([pinId])
-
     // Create a binding from the pin to each hit quadrangle
     for (const shape of targets) {
       this.editor.createBinding({
@@ -71,6 +70,12 @@ export class PinTool extends StateNode {
         },
       })
     }
+
+    setPinAboveBoundShapes(
+      this.editor,
+      pinId,
+      targets.map((s) => s.id as TLShapeId),
+    )
 
     // Stay in pin tool; deselect so the cursor stays clean for the next click
     this.editor.selectNone()

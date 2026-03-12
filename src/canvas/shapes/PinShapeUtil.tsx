@@ -4,8 +4,10 @@ import {
   resizeBox,
   type TLBaseShape,
   type TLResizeInfo,
+  type TLShapeId,
 } from 'tldraw'
 import type { PinShapeProps } from '@/types'
+import { setPinAboveBoundShapes, setPinToFront } from '../tools/pinZOrder'
 
 /** Must match BINDABLE_TYPES in PinTool.ts and PinBindingUtil.ts */
 const BINDABLE_TYPES = new Set(['quadrangle'])
@@ -97,8 +99,6 @@ export class PinShapeUtil extends BaseBoxShapeUtil<PinShape> {
    * Pins that already have bindings are handled live by PinBindingUtil.onAfterChangeFromShape.
    */
   override onTranslateEnd(_initial: PinShape, shape: PinShape) {
-    this.editor.bringToFront([shape.id])
-
     const existingBindings = this.editor.getBindingsFromShape(shape.id, 'pin')
     if (existingBindings.length > 0) return
 
@@ -108,6 +108,11 @@ export class PinShapeUtil extends BaseBoxShapeUtil<PinShape> {
     const targets = this.editor
       .getShapesAtPoint({ x: cx, y: cy }, { hitInside: true, margin: 0 })
       .filter((s) => s.id !== shape.id && BINDABLE_TYPES.has(s.type))
+
+    if (targets.length === 0) {
+      setPinToFront(this.editor, shape.id as TLShapeId)
+      return
+    }
 
     for (const target of targets) {
       this.editor.createBinding({
@@ -120,5 +125,11 @@ export class PinShapeUtil extends BaseBoxShapeUtil<PinShape> {
         },
       })
     }
+
+    setPinAboveBoundShapes(
+      this.editor,
+      shape.id as TLShapeId,
+      targets.map((s) => s.id as TLShapeId),
+    )
   }
 }

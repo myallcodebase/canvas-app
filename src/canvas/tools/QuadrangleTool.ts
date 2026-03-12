@@ -1,7 +1,6 @@
 import { createShapeId, StateNode, type TLPointerEventInfo, Vec } from 'tldraw'
 import { useAppStore } from '@/store/appStore'
 import type { QuadrangleShape } from '../shapes/QuadrangleShapeUtil'
-import { bringPinsToFront } from './bringPinsToFront'
 
 const { setActiveTool } = useAppStore.getState()
 
@@ -66,10 +65,6 @@ class QuadrangleDragging extends StateNode {
       y,
       props: { w: MIN_SIZE, h: MIN_SIZE },
     })
-    // Ensure this shape sits on top of all previously drawn shapes,
-    // then re-elevate any existing pins above it.
-    this.editor.bringToFront([this.shapeId])
-    bringPinsToFront(this.editor)
   }
 
   override onPointerMove() {
@@ -103,8 +98,6 @@ class QuadrangleDragging extends StateNode {
     const shape = this.editor.getShape(this.shapeId) as QuadrangleShape | undefined
     if (!shape || shape.props.w < MIN_SIZE || shape.props.h < MIN_SIZE) {
       this.editor.deleteShape(this.shapeId)
-    } else {
-      bringPinsToFront(this.editor)
     }
 
     // Stay in quadrangle tool — user can draw the next shape immediately

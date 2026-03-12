@@ -1,5 +1,6 @@
 import { BindingUtil, type TLBaseBinding, type TLShapeId, type TLShapePartial, type TLUnknownShape } from 'tldraw'
 import type { PinBindingProps, PinShapeProps } from '@/types'
+import { setPinAboveBoundShapes, setPinToFront } from '../tools/pinZOrder'
 
 export type PinBinding = TLBaseBinding<'pin', PinBindingProps>
 
@@ -144,10 +145,6 @@ export class PinBindingUtil extends BindingUtil<PinBinding> {
     queueMicrotask(() => {
       try {
         this.editor.updateShapes(updates)
-        // Keep all pins on top after co-movement.
-        if (pinIds.size > 0) {
-          this.editor.bringToFront([...pinIds] as TLShapeId[])
-        }
       } finally {
         // Clean up guards for the moved shape and all co-moved shapes.
         for (const shapeId of [binding.toId, ...shapeIds]) {
@@ -218,6 +215,18 @@ export class PinBindingUtil extends BindingUtil<PinBinding> {
             offsetY: (shape as unknown as { y: number }).y - cy,
           },
         })
+      }
+
+      // Recalculate z-order after bindings settled
+      const remainingBindings = this.editor.getBindingsFromShape(pinId, 'pin')
+      if (remainingBindings.length === 0) {
+        setPinToFront(this.editor, pinId as TLShapeId)
+      } else {
+        setPinAboveBoundShapes(
+          this.editor,
+          pinId as TLShapeId,
+          remainingBindings.map((b) => b.toId as TLShapeId),
+        )
       }
     })
   }
