@@ -144,6 +144,10 @@ export class PinBindingUtil extends BindingUtil<PinBinding> {
     queueMicrotask(() => {
       try {
         this.editor.updateShapes(updates)
+        // Keep all pins on top after co-movement.
+        if (pinIds.size > 0) {
+          this.editor.bringToFront([...pinIds] as TLShapeId[])
+        }
       } finally {
         // Clean up guards for the moved shape and all co-moved shapes.
         for (const shapeId of [binding.toId, ...shapeIds]) {

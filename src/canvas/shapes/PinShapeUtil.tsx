@@ -97,6 +97,8 @@ export class PinShapeUtil extends BaseBoxShapeUtil<PinShape> {
    * Pins that already have bindings are handled live by PinBindingUtil.onAfterChangeFromShape.
    */
   override onTranslateEnd(_initial: PinShape, shape: PinShape) {
+    this.editor.bringToFront([shape.id])
+
     const existingBindings = this.editor.getBindingsFromShape(shape.id, 'pin')
     if (existingBindings.length > 0) return
 

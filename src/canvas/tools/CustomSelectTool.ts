@@ -1,6 +1,7 @@
 import { createShapeId, SelectTool, StateNode, type TLPointerEventInfo, Vec } from 'tldraw'
 import { useAppStore } from '@/store/appStore'
 import type { QuadrangleShape } from '../shapes/QuadrangleShapeUtil'
+import { bringPinsToFront } from './bringPinsToFront'
 
 const { setActiveTool } = useAppStore.getState()
 
@@ -75,6 +76,8 @@ class SelectPointingCanvas extends StateNode {
       setActiveTool('select')
       if (!this.hasDragged) {
         this.editor.deleteShape(this.shapeId)
+      } else {
+        bringPinsToFront(this.editor)
       }
       this.parent.transition('idle')
       return
