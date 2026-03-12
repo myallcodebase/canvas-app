@@ -138,3 +138,39 @@ export function setPinAboveBoundShapes(
 export function setPinToFront(editor: Editor, pinId: TLShapeId) {
   editor.bringToFront([pinId])
 }
+
+/**
+ * Returns true when the given centre point (cx, cy) is covered by a shape that
+ * belongs to a different chunk and has a higher z-index than the pin.
+ * Pass explicit cx/cy to test a hypothetical position (e.g. during a drag).
+ */
+export function isPinObscured(
+  editor: Editor,
+  pinId: TLShapeId,
+  cx?: number,
+  cy?: number,
+): boolean {
+  const pin = editor.getShape(pinId)
+  if (!pin) return false
+
+  // biome-ignore lint/suspicious/noExplicitAny: tldraw internal API
+  const x = cx ?? ((pin as any).x + (pin as any).props.w / 2)
+  // biome-ignore lint/suspicious/noExplicitAny: tldraw internal API
+  const y = cy ?? ((pin as any).y + (pin as any).props.h / 2)
+
+  // biome-ignore lint/suspicious/noExplicitAny: tldraw internal API
+  const bindingsFromPin = (editor as any).getBindingsFromShape(pinId, 'pin')
+  const chunkIds = new Set<string>([pinId])
+  for (const b of bindingsFromPin) {
+    const { shapeIds, pinIds } = findComponent(editor, b.toId as TLShapeId)
+    for (const id of shapeIds) chunkIds.add(id)
+    for (const id of pinIds) chunkIds.add(id)
+  }
+
+  const shapesAtPoint = editor.getShapesAtPoint({ x, y }, { hitInside: true, margin: 0 })
+  for (const s of shapesAtPoint) {
+    if (chunkIds.has(s.id)) continue
+    if (s.index > pin.index) return true
+  }
+  return false
+}

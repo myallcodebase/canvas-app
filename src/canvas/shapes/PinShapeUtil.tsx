@@ -2,12 +2,14 @@ import {
   BaseBoxShapeUtil,
   HTMLContainer,
   resizeBox,
+  useEditor,
+  useValue,
   type TLBaseShape,
   type TLResizeInfo,
   type TLShapeId,
 } from 'tldraw'
 import type { PinShapeProps } from '@/types'
-import { setPinToFront } from '../tools/pinZOrder'
+import { isPinObscured, setPinToFront } from '../tools/pinZOrder'
 
 /** Must match BINDABLE_TYPES in PinTool.ts and PinBindingUtil.ts */
 const BINDABLE_TYPES = new Set(['quadrangle'])
@@ -17,7 +19,30 @@ export type PinShape = TLBaseShape<'pin', PinShapeProps>
 const PIN_SIZE = 32
 
 // SVG pin drawn inline; no external asset dependency.
-function PinIcon({ size }: { size: number }) {
+// obscured=false → full solid red pin (visible)
+// obscured=true  → ghost outline (hidden by a higher-z shape from another chunk)
+function PinIcon({ size, obscured }: { size: number; obscured: boolean }) {
+  if (obscured) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 32 32"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-label="Pin (hidden)"
+        role="img"
+        style={{ opacity: 0.55, filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.25))' }}
+      >
+        {/* Ghost head — outline only */}
+        <circle cx="16" cy="11" r="8" fill="white" fillOpacity="0.7" stroke="#e63946" strokeWidth="2" />
+        {/* Ghost needle — dashed */}
+        <line x1="16" y1="19" x2="16" y2="30" stroke="#e63946" strokeWidth="2" strokeLinecap="round" strokeDasharray="3 2" />
+        {/* Centre dot */}
+        <circle cx="16" cy="11" r="2.5" fill="#e63946" />
+      </svg>
+    )
+  }
   return (
     <svg
       width={size}
@@ -27,22 +52,12 @@ function PinIcon({ size }: { size: number }) {
       xmlns="http://www.w3.org/2000/svg"
       aria-label="Pin"
       role="img"
-      style={{
-        filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.4))',
-      }}
+      style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.4))' }}
     >
       {/* Pin head */}
       <circle cx="16" cy="11" r="8" fill="#e63946" stroke="#c1121f" strokeWidth="1.5" />
       {/* Pin needle */}
-      <line
-        x1="16"
-        y1="19"
-        x2="16"
-        y2="30"
-        stroke="#c1121f"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
+      <line x1="16" y1="19" x2="16" y2="30" stroke="#c1121f" strokeWidth="2" strokeLinecap="round" />
       {/* Shine */}
       <circle cx="13" cy="8.5" r="2.5" fill="white" opacity="0.35" />
     </svg>
@@ -69,6 +84,13 @@ export class PinShapeUtil extends BaseBoxShapeUtil<PinShape> {
   }
 
   override component(shape: PinShape) {
+    const editor = useEditor()
+    const obscured = useValue(
+      'pin-obscured',
+      () => isPinObscured(editor, shape.id as TLShapeId),
+      [editor, shape.id],
+    )
+
     return (
       <HTMLContainer
         style={{
@@ -81,7 +103,7 @@ export class PinShapeUtil extends BaseBoxShapeUtil<PinShape> {
           userSelect: 'none',
         }}
       >
-        <PinIcon size={PIN_SIZE} />
+        <PinIcon size={PIN_SIZE} obscured={obscured} />
       </HTMLContainer>
     )
   }
