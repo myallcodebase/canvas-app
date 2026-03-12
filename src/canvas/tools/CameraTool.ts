@@ -1,23 +1,21 @@
 import { createShapeId, StateNode, type TLPointerEventInfo, Vec } from 'tldraw'
+import { useAppStore } from '@/store/appStore'
 import type { CameraShape } from '../shapes/CameraShapeUtil'
+import { captureRegion } from './captureRegion'
 
 const MIN_SIZE = 20
 
+const { setActiveTool } = useAppStore.getState()
+
 /**
- * CameraTool — drag to draw a crop rectangle.
+ * CameraTool — drag to select a region, auto-download as PNG on release.
  *
  * State machine:
- *   Idle → (pointerDown) → Dragging → (pointerUp) → Idle
- *
- * On release: creates a CameraShape with the dragged bounds.
+ *   Idle → (pointerDown) → Dragging → (pointerUp) → capture + switch to select
  */
 export class CameraTool extends StateNode {
   static override id = 'camera'
-
-  // ── Child states ──────────────────────────────────────────────────────────
-
   static override initial = 'idle'
-
   static override children = () => [CameraIdle, CameraDragging]
 
   override onEnter() {
@@ -39,6 +37,7 @@ class CameraIdle extends StateNode {
   override onKeyDown(info: { key: string }) {
     if (info.key === 'Escape') {
       this.editor.setCurrentTool('select')
+      setActiveTool('select')
     }
   }
 }
@@ -67,37 +66,34 @@ class CameraDragging extends StateNode {
     const { x, y } = this.editor.inputs.currentPagePoint
     const { x: ox, y: oy } = this.origin
 
-    const left = Math.min(x, ox)
-    const top = Math.min(y, oy)
-    const w = Math.max(Math.abs(x - ox), MIN_SIZE)
-    const h = Math.max(Math.abs(y - oy), MIN_SIZE)
-
     this.editor.updateShape<CameraShape>({
       id: this.shapeId,
       type: 'camera',
-      x: left,
-      y: top,
-      props: { w, h },
+      x: Math.min(x, ox),
+      y: Math.min(y, oy),
+      props: {
+        w: Math.max(Math.abs(x - ox), MIN_SIZE),
+        h: Math.max(Math.abs(y - oy), MIN_SIZE),
+      },
     })
   }
 
   override onPointerUp() {
-    const shape = this.editor.getShape(this.shapeId)
+    const shape = this.editor.getShape(this.shapeId) as CameraShape | undefined
 
-    if (!shape) {
-      this.parent.transition('idle')
-      return
-    }
-
-    const { w, h } = (shape as CameraShape).props
-    if (w < MIN_SIZE || h < MIN_SIZE) {
-      // Too small — delete and abort
+    if (shape && shape.props.w >= MIN_SIZE && shape.props.h >= MIN_SIZE) {
+      const bounds = this.editor.getShapePageBounds(shape)
+      // Delete the camera shape before capturing so it is not in the image.
       this.editor.deleteShape(this.shapeId)
+      if (bounds) {
+        captureRegion(this.editor, bounds, this.shapeId).catch(console.error)
+      }
     } else {
-      this.editor.select(this.shapeId)
+      this.editor.deleteShape(this.shapeId)
     }
 
     this.editor.setCurrentTool('select')
+    setActiveTool('select')
     this.parent.transition('idle')
   }
 
@@ -105,6 +101,7 @@ class CameraDragging extends StateNode {
     if (info.key === 'Escape') {
       this.editor.deleteShape(this.shapeId)
       this.editor.setCurrentTool('select')
+      setActiveTool('select')
       this.parent.transition('idle')
     }
   }
