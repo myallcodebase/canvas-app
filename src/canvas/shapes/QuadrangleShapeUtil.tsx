@@ -25,7 +25,7 @@ export class QuadrangleShapeUtil extends BaseBoxShapeUtil<QuadrangleShape> {
         style={{
           width: shape.props.w,
           height: shape.props.h,
-          border: '2px solid #000',
+          border: '4px solid #000',
           borderRadius: 6,
           background: '#fff',
           boxSizing: 'border-box',
