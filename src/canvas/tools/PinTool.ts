@@ -1,5 +1,8 @@
 import { createShapeId, StateNode } from 'tldraw'
+import { useAppStore } from '@/store/appStore'
 import type { PinShape } from '../shapes/PinShapeUtil'
+
+const { setActiveTool } = useAppStore.getState()
 
 const PIN_SIZE = 32
 
@@ -39,6 +42,7 @@ export class PinTool extends StateNode {
     if (targets.length === 0) {
       // Clicked on empty background — exit to select without placing a pin
       this.editor.setCurrentTool('select')
+      setActiveTool('select')
       return
     }
 
@@ -73,6 +77,7 @@ export class PinTool extends StateNode {
   override onKeyDown(info: { key: string }) {
     if (info.key === 'Escape') {
       this.editor.setCurrentTool('select')
+      setActiveTool('select')
     }
   }
 }
