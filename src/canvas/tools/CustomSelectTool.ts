@@ -38,6 +38,7 @@ class SelectPointingCanvas extends StateNode {
 
     if (!this.isDrawingQuad) {
       this.isDrawingQuad = true
+      this.editor.setCursor({ type: 'cross', rotation: 0 })
       const { x, y } = this.origin
       this.editor.createShape<QuadrangleShape>({
         id: this.shapeId,
@@ -66,6 +67,7 @@ class SelectPointingCanvas extends StateNode {
 
   override onPointerUp(info: TLPointerEventInfo) {
     if (this.isDrawingQuad) {
+      this.editor.setCursor({ type: 'default', rotation: 0 })
       if (!this.hasDragged) {
         this.editor.deleteShape(this.shapeId)
       }
@@ -105,6 +107,7 @@ class SelectPointingCanvas extends StateNode {
 
   override onInterrupt() {
     if (this.isDrawingQuad) {
+      this.editor.setCursor({ type: 'default', rotation: 0 })
       this.editor.deleteShape(this.shapeId)
     }
     this.parent.transition('idle')
