@@ -119,6 +119,17 @@ export function setPinAboveBoundShapes(
 }
 
 /**
+ * Brings every pin on the page to the very front so they are always visible.
+ */
+export function bringAllPinsToFront(editor: Editor): void {
+  const pinIds = editor
+    .getCurrentPageShapes()
+    .filter((s) => (s.type as string) === 'pin')
+    .map((s) => s.id)
+  if (pinIds.length > 0) editor.bringToFront(pinIds)
+}
+
+/**
  * Brings an unattached pin to the very front.
  */
 export function setPinToFront(editor: Editor, pinId: TLShapeId) {

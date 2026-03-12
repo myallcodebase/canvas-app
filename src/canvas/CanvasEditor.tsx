@@ -12,11 +12,26 @@ import { CameraTool } from './tools/CameraTool'
 import { CustomSelectTool } from './tools/CustomSelectTool'
 import { PinTool } from './tools/PinTool'
 import { QuadrangleTool } from './tools/QuadrangleTool'
+import { bringAllPinsToFront } from './tools/pinZOrder'
 import { EmptyState, MenuBar } from './ui/MenuBar'
 
 const shapeUtils = [PdfPageShapeUtil, PinShapeUtil, CameraShapeUtil, QuadrangleShapeUtil]
 const bindingUtils = [PinBindingUtil]
 const tools = [PinTool, CameraTool, QuadrangleTool, CustomSelectTool]
+
+/**
+ * Keeps all pins above every other shape so they are never hidden by later-drawn shapes.
+ */
+function PinZSync() {
+  const editor = useEditor()
+  useEffect(() => {
+    return editor.store.listen(
+      () => { bringAllPinsToFront(editor) },
+      { scope: 'document', source: 'all' },
+    )
+  }, [editor])
+  return null
+}
 
 /**
  * Watches for tldraw page switches and restores the correct camera constraints
@@ -89,6 +104,7 @@ export function CanvasEditor() {
           editor.setCameraOptions({ wheelBehavior: 'pan' })
         }}
       >
+        <PinZSync />
         <PageCameraSync />
         <MenuBar />
         <EmptyState />
