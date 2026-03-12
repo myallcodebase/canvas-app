@@ -66,8 +66,10 @@ class QuadrangleDragging extends StateNode {
       y,
       props: { w: MIN_SIZE, h: MIN_SIZE },
     })
-    // Ensure this shape sits on top of all previously drawn shapes
+    // Ensure this shape sits on top of all previously drawn shapes,
+    // then re-elevate any existing pins above it.
     this.editor.bringToFront([this.shapeId])
+    bringPinsToFront(this.editor)
   }
 
   override onPointerMove() {

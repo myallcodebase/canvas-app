@@ -53,6 +53,7 @@ class SelectPointingCanvas extends StateNode {
         props: { w: MIN_SIZE, h: MIN_SIZE },
       })
       this.editor.bringToFront([this.shapeId])
+      bringPinsToFront(this.editor)
     }
 
     const { x, y } = this.editor.inputs.currentPagePoint
