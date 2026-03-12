@@ -7,7 +7,7 @@ import {
   type TLShapeId,
 } from 'tldraw'
 import type { PinShapeProps } from '@/types'
-import { setPinAboveBoundShapes, setPinToFront } from '../tools/pinZOrder'
+import { setPinToFront } from '../tools/pinZOrder'
 
 /** Must match BINDABLE_TYPES in PinTool.ts and PinBindingUtil.ts */
 const BINDABLE_TYPES = new Set(['quadrangle'])
@@ -114,6 +114,7 @@ export class PinShapeUtil extends BaseBoxShapeUtil<PinShape> {
       return
     }
 
+    // Z-order is handled by PinBindingUtil.onAfterCreate.
     for (const target of targets) {
       this.editor.createBinding({
         type: 'pin',
@@ -125,11 +126,5 @@ export class PinShapeUtil extends BaseBoxShapeUtil<PinShape> {
         },
       })
     }
-
-    setPinAboveBoundShapes(
-      this.editor,
-      shape.id as TLShapeId,
-      targets.map((s) => s.id as TLShapeId),
-    )
   }
 }
