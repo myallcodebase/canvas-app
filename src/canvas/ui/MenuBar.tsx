@@ -1,18 +1,19 @@
 import { useCallback, useRef } from 'react'
-import { useEditor, useValue } from 'tldraw'
+import { useEditor, useValue, type TLPageId } from 'tldraw'
 import { loadPdf } from '@/pdf/PdfManager'
 import { useAppStore } from '@/store/appStore'
-import type { ActiveTool } from '@/types'
+import type { ActiveTool, PageMode } from '@/types'
 import { PAGE_GAP, PAGE_WIDTH } from '../constants'
 import type { PdfPageShape } from '../shapes/PdfPageShapeUtil'
 
 // ── PDF section ──────────────────────────────────────────────────────────────
+// pdfPageId is always the PDF tldraw page, even when currently on the draw page.
 
-function PdfSection() {
+// PdfSection is only rendered when mode === 'pdf', so currentPageId === pdfPageId always.
+function PdfSection({ pdfPageId }: { pdfPageId: string }) {
   const editor = useEditor()
-  const currentPageId = useValue('currentPageId', () => editor.getCurrentPageId(), [editor])
   const { pdfs, isLoadingPdf, setPdf, setPageConstraintHeight, setLoadingPdf } = useAppStore()
-  const pdf = pdfs[currentPageId]
+  const pdf = pdfs[pdfPageId]
   const inputRef = useRef<HTMLInputElement>(null)
 
   const handleFile = useCallback(
@@ -21,10 +22,9 @@ function PdfSection() {
       setLoadingPdf(true)
       try {
         const url = URL.createObjectURL(file)
-        const loaded = await loadPdf(url, currentPageId)
-        setPdf(currentPageId, loaded)
+        const loaded = await loadPdf(url, pdfPageId)
+        setPdf(pdfPageId, loaded)
 
-        // Remove any previously loaded PDF page shapes on this tldraw page
         const oldShapeIds = editor
           .getCurrentPageShapes()
           .filter((s) => (s.type as string) === 'pdf-page')
@@ -50,8 +50,6 @@ function PdfSection() {
         }
         editor.createShapes(shapes)
 
-        // Keep PDF pages at the bottom of the z-stack so drawn shapes
-        // (pins, quadrangles, camera) are always rendered on top.
         const pdfIds = editor
           .getCurrentPageShapes()
           .filter((s) => (s.type as string) === 'pdf-page')
@@ -59,9 +57,8 @@ function PdfSection() {
         editor.sendToBack(pdfIds)
 
         const totalH = offsetY - PAGE_GAP
-        setPageConstraintHeight(currentPageId, totalH)
+        setPageConstraintHeight(pdfPageId, totalH)
 
-        // Constrain the camera to the exact PDF content area for this page
         editor.setCameraOptions({
           wheelBehavior: 'pan',
           constraints: {
@@ -73,7 +70,6 @@ function PdfSection() {
             baseZoom: 'default',
           },
         })
-        // Start at 100% zoom, top of the first page
         editor.setCamera({ x: 0, y: 0, z: 1 }, { animation: { duration: 400 } })
       } catch (err) {
         console.error('PDF load error:', err)
@@ -81,7 +77,7 @@ function PdfSection() {
         setLoadingPdf(false)
       }
     },
-    [editor, currentPageId, setPdf, setPageConstraintHeight, setLoadingPdf],
+    [editor, pdfPageId, setPdf, setPageConstraintHeight, setLoadingPdf],
   )
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -122,6 +118,50 @@ function PdfSection() {
         onChange={handleChange}
         style={{ display: 'none' }}
       />
+    </div>
+  )
+}
+
+// ── Mode toggle ───────────────────────────────────────────────────────────────
+
+const MODES: { id: PageMode; label: string }[] = [
+  { id: 'pdf', label: 'PDF' },
+  { id: 'draw', label: 'Draw' },
+]
+
+function ModeToggle({ mode, onChange }: { mode: PageMode; onChange: (m: PageMode) => void }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        background: '#f3f4f6',
+        borderRadius: 8,
+        padding: 2,
+        gap: 2,
+      }}
+    >
+      {MODES.map(({ id, label }) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => onChange(id)}
+          style={{
+            padding: '3px 12px',
+            borderRadius: 6,
+            border: 'none',
+            cursor: 'pointer',
+            fontSize: 12,
+            fontWeight: 600,
+            background: mode === id ? '#fff' : 'transparent',
+            color: mode === id ? '#111827' : '#6b7280',
+            boxShadow: mode === id ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+            transition: 'background 0.15s, color 0.15s',
+          }}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   )
 }
@@ -225,6 +265,38 @@ function DrawingSection() {
 // ── MenuBar ──────────────────────────────────────────────────────────────────
 
 export function MenuBar() {
+  const editor = useEditor()
+  const currentPageId = useValue('currentPageId', () => editor.getCurrentPageId(), [editor])
+  const { drawPageForPdfPage, pdfPageForDrawPage, setDrawPagePair, setActiveTool } = useAppStore()
+
+  // If the current tldraw page is a draw page, mode is 'draw'; otherwise 'pdf'
+  const linkedPdfPageId = pdfPageForDrawPage[currentPageId]
+  const mode: PageMode = linkedPdfPageId ? 'draw' : 'pdf'
+  // The PDF page ID for this logical page (same page when in pdf mode)
+  const pdfPageId = linkedPdfPageId ?? currentPageId
+
+  function handleModeChange(newMode: PageMode) {
+    if (newMode === mode) return
+
+    if (newMode === 'draw') {
+      // Get or create the draw tldraw page for this PDF page
+      let drawPageId = drawPageForPdfPage[currentPageId]
+      if (!drawPageId) {
+        drawPageId = `page:draw-${currentPageId}` as TLPageId
+        editor.createPage({ id: drawPageId as TLPageId, name: 'Draw' })
+        setDrawPagePair(currentPageId, drawPageId)
+      }
+      editor.setCurrentPage(drawPageId as TLPageId)
+      editor.setCurrentTool('select')
+      setActiveTool('select')
+    } else {
+      // Return to the PDF tldraw page
+      editor.setCurrentPage(pdfPageId as TLPageId)
+      editor.setCurrentTool('hand')
+      setActiveTool('hand')
+    }
+  }
+
   return (
     <div
       style={{
@@ -244,20 +316,23 @@ export function MenuBar() {
         whiteSpace: 'nowrap',
       }}
     >
-      <PdfSection />
+      <ModeToggle mode={mode} onChange={handleModeChange} />
       <div style={{ width: 1, height: 20, background: '#e5e7eb' }} />
-      <DrawingSection />
+      {mode === 'pdf' ? <PdfSection pdfPageId={pdfPageId} /> : <DrawingSection />}
     </div>
   )
 }
 
 // ── Empty state overlay ──────────────────────────────────────────────────────
-// Shown centered on canvas when no PDF is loaded on the current page.
+// Shown on the PDF page when no PDF is loaded. Hidden on draw pages.
 
 export function EmptyState() {
   const editor = useEditor()
   const currentPageId = useValue('currentPageId', () => editor.getCurrentPageId(), [editor])
-  const { pdfs } = useAppStore()
+  const { pdfs, pdfPageForDrawPage } = useAppStore()
+
+  // Never show on draw pages
+  if (pdfPageForDrawPage[currentPageId]) return null
   if (pdfs[currentPageId]) return null
 
   return (

@@ -20,11 +20,11 @@ const tools = [PinTool, CameraTool, QuadrangleTool, CustomSelectTool]
 
 /**
  * Watches for tldraw page switches and restores the correct camera constraints
- * for the newly active page (each page has its own PDF and bounds).
+ * and active tool for the newly active page.
  */
 function PageCameraSync() {
   const editor = useEditor()
-  const { pageConstraintHeights } = useAppStore()
+  const { pageConstraintHeights, pdfPageForDrawPage, setActiveTool } = useAppStore()
   const prevPageIdRef = useRef(editor.getCurrentPageId())
 
   useEffect(() => {
@@ -34,28 +34,39 @@ function PageCameraSync() {
         if (pageId === prevPageIdRef.current) return
         prevPageIdRef.current = pageId
 
-        const totalH = pageConstraintHeights[pageId]
-        if (totalH != null) {
-          editor.setCameraOptions({
-            wheelBehavior: 'pan',
-            constraints: {
-              bounds: { x: 0, y: 0, w: PAGE_WIDTH, h: totalH },
-              behavior: 'contain',
-              padding: { x: 48, y: 48 },
-              origin: { x: 0.5, y: 0.5 },
-              initialZoom: 'default',
-              baseZoom: 'default',
-            },
-          })
-        } else {
-          // New blank page — no constraints
+        const isDrawPage = !!pdfPageForDrawPage[pageId]
+
+        if (isDrawPage) {
+          // Draw pages have no camera constraints and use select tool
           editor.setCameraOptions({ wheelBehavior: 'pan' })
+          editor.setCurrentTool('select')
+          setActiveTool('select')
+        } else {
+          // PDF page — restore camera constraints
+          const totalH = pageConstraintHeights[pageId]
+          if (totalH != null) {
+            editor.setCameraOptions({
+              wheelBehavior: 'pan',
+              constraints: {
+                bounds: { x: 0, y: 0, w: PAGE_WIDTH, h: totalH },
+                behavior: 'contain',
+                padding: { x: 48, y: 48 },
+                origin: { x: 0.5, y: 0.5 },
+                initialZoom: 'default',
+                baseZoom: 'default',
+              },
+            })
+          } else {
+            editor.setCameraOptions({ wheelBehavior: 'pan' })
+          }
+          editor.setCurrentTool('hand')
+          setActiveTool('hand')
         }
       },
       { scope: 'session' },
     )
     return cleanup
-  }, [editor, pageConstraintHeights])
+  }, [editor, pageConstraintHeights, pdfPageForDrawPage, setActiveTool])
 
   return null
 }
@@ -70,6 +81,7 @@ export function CanvasEditor() {
         components={{
           Toolbar: null,
           StylePanel: null,
+          PageMenu: null,
         }}
         onMount={(editor) => {
           editor.updatePage({ id: editor.getCurrentPageId(), name: 'Canvas' })
