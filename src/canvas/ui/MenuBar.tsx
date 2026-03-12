@@ -6,17 +6,13 @@ import type { ActiveTool, PageMode } from '@/types'
 import { PAGE_GAP, PAGE_WIDTH } from '../constants'
 import type { PdfPageShape } from '../shapes/PdfPageShapeUtil'
 
-// ── PDF section ──────────────────────────────────────────────────────────────
-// pdfPageId is always the PDF tldraw page, even when currently on the draw page.
+// ── Shared PDF loading hook ───────────────────────────────────────────────────
 
-// PdfSection is only rendered when mode === 'pdf', so currentPageId === pdfPageId always.
-function PdfSection({ pdfPageId }: { pdfPageId: string }) {
+function usePdfLoader(pdfPageId: string) {
   const editor = useEditor()
-  const { pdfs, isLoadingPdf, setPdf, setPageConstraintHeight, setLoadingPdf } = useAppStore()
-  const pdf = pdfs[pdfPageId]
-  const inputRef = useRef<HTMLInputElement>(null)
+  const { setPdf, setPageConstraintHeight, setLoadingPdf } = useAppStore()
 
-  const handleFile = useCallback(
+  return useCallback(
     async (file: File) => {
       if (!file || file.type !== 'application/pdf') return
       setLoadingPdf(true)
@@ -79,6 +75,15 @@ function PdfSection({ pdfPageId }: { pdfPageId: string }) {
     },
     [editor, pdfPageId, setPdf, setPageConstraintHeight, setLoadingPdf],
   )
+}
+
+// ── PDF section (MenuBar — only shown when a PDF is already loaded) ───────────
+
+function PdfSection({ pdfPageId }: { pdfPageId: string }) {
+  const { pdfs, isLoadingPdf } = useAppStore()
+  const pdf = pdfs[pdfPageId]
+  const inputRef = useRef<HTMLInputElement>(null)
+  const handleFile = usePdfLoader(pdfPageId)
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -86,31 +91,21 @@ function PdfSection({ pdfPageId }: { pdfPageId: string }) {
     e.target.value = ''
   }
 
+  if (!pdf) return null
+
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      {pdf ? (
-        <>
-          <span style={{ fontSize: 13, color: '#374151' }}>
-            {pdf.pageCount} page{pdf.pageCount !== 1 ? 's' : ''}
-          </span>
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            style={secondaryBtn}
-          >
-            Change
-          </button>
-        </>
-      ) : (
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          disabled={isLoadingPdf}
-          style={{ ...primaryBtn, opacity: isLoadingPdf ? 0.6 : 1 }}
-        >
-          {isLoadingPdf ? 'Loading…' : 'Open PDF'}
-        </button>
-      )}
+      <span style={{ fontSize: 13, color: '#374151' }}>
+        {pdf.pageCount} page{pdf.pageCount !== 1 ? 's' : ''}
+      </span>
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        disabled={isLoadingPdf}
+        style={secondaryBtn}
+      >
+        Change
+      </button>
       <input
         ref={inputRef}
         type="file"
@@ -269,17 +264,14 @@ export function MenuBar() {
   const currentPageId = useValue('currentPageId', () => editor.getCurrentPageId(), [editor])
   const { drawPageForPdfPage, pdfPageForDrawPage, setDrawPagePair, setActiveTool } = useAppStore()
 
-  // If the current tldraw page is a draw page, mode is 'draw'; otherwise 'pdf'
   const linkedPdfPageId = pdfPageForDrawPage[currentPageId]
   const mode: PageMode = linkedPdfPageId ? 'draw' : 'pdf'
-  // The PDF page ID for this logical page (same page when in pdf mode)
   const pdfPageId = linkedPdfPageId ?? currentPageId
 
   function handleModeChange(newMode: PageMode) {
     if (newMode === mode) return
 
     if (newMode === 'draw') {
-      // Get or create the draw tldraw page for this PDF page
       let drawPageId = drawPageForPdfPage[currentPageId]
       if (!drawPageId) {
         drawPageId = `page:draw-${currentPageId}` as TLPageId
@@ -290,7 +282,6 @@ export function MenuBar() {
       editor.setCurrentTool('select')
       setActiveTool('select')
     } else {
-      // Return to the PDF tldraw page
       editor.setCurrentPage(pdfPageId as TLPageId)
       editor.setCurrentTool('hand')
       setActiveTool('hand')
@@ -317,23 +308,41 @@ export function MenuBar() {
       }}
     >
       <ModeToggle mode={mode} onChange={handleModeChange} />
-      <div style={{ width: 1, height: 20, background: '#e5e7eb' }} />
-      {mode === 'pdf' ? <PdfSection pdfPageId={pdfPageId} /> : <DrawingSection />}
+      {mode === 'pdf' && (
+        <>
+          <div style={{ width: 1, height: 20, background: '#e5e7eb' }} />
+          <PdfSection pdfPageId={pdfPageId} />
+        </>
+      )}
+      {mode === 'draw' && (
+        <>
+          <div style={{ width: 1, height: 20, background: '#e5e7eb' }} />
+          <DrawingSection />
+        </>
+      )}
     </div>
   )
 }
 
 // ── Empty state overlay ──────────────────────────────────────────────────────
-// Shown on the PDF page when no PDF is loaded. Hidden on draw pages.
+// Shown centered on the PDF page when no PDF is loaded yet.
 
 export function EmptyState() {
   const editor = useEditor()
   const currentPageId = useValue('currentPageId', () => editor.getCurrentPageId(), [editor])
-  const { pdfs, pdfPageForDrawPage } = useAppStore()
+  const { pdfs, pdfPageForDrawPage, isLoadingPdf } = useAppStore()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const handleFile = usePdfLoader(currentPageId)
 
-  // Never show on draw pages
+  // Only show on PDF pages with no PDF loaded
   if (pdfPageForDrawPage[currentPageId]) return null
   if (pdfs[currentPageId]) return null
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) handleFile(file)
+    e.target.value = ''
+  }
 
   return (
     <div
@@ -344,13 +353,28 @@ export function EmptyState() {
         transform: 'translate(-50%, -50%)',
         zIndex: 200,
         textAlign: 'center',
-        pointerEvents: 'none',
         color: '#9ca3af',
       }}
     >
-      <div style={{ fontSize: 40, marginBottom: 8 }}>📄</div>
-      <p style={{ margin: 0, fontSize: 15, fontWeight: 500 }}>Open a PDF to get started</p>
-      <p style={{ margin: '4px 0 0', fontSize: 13 }}>Use the PDF menu above</p>
+      <div style={{ fontSize: 40, marginBottom: 12 }}>📄</div>
+      <p style={{ margin: '0 0 16px', fontSize: 15, fontWeight: 500, color: '#6b7280' }}>
+        No PDF loaded
+      </p>
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        disabled={isLoadingPdf}
+        style={{ ...primaryBtn, opacity: isLoadingPdf ? 0.6 : 1 }}
+      >
+        {isLoadingPdf ? 'Loading…' : 'Open PDF'}
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="application/pdf"
+        onChange={handleChange}
+        style={{ display: 'none' }}
+      />
     </div>
   )
 }
@@ -358,13 +382,13 @@ export function EmptyState() {
 // ── Shared styles ────────────────────────────────────────────────────────────
 
 const primaryBtn: React.CSSProperties = {
-  padding: '5px 12px',
+  padding: '8px 20px',
   background: '#3b82f6',
   color: '#fff',
   border: 'none',
-  borderRadius: 6,
+  borderRadius: 8,
   cursor: 'pointer',
-  fontSize: 13,
+  fontSize: 14,
   fontWeight: 600,
 }
 
