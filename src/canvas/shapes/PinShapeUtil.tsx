@@ -7,6 +7,9 @@ import {
 } from 'tldraw'
 import type { PinShapeProps } from '@/types'
 
+/** Must match BINDABLE_TYPES in PinTool.ts and PinBindingUtil.ts */
+const BINDABLE_TYPES = new Set(['quadrangle'])
+
 export type PinShape = TLBaseShape<'pin', PinShapeProps>
 
 const PIN_SIZE = 32
@@ -87,5 +90,33 @@ export class PinShapeUtil extends BaseBoxShapeUtil<PinShape> {
 
   override onResize(shape: PinShape, info: TLResizeInfo<PinShape>) {
     return resizeBox(shape, info)
+  }
+
+  /**
+   * When a pin with no existing bindings is dragged onto shapes, create bindings.
+   * Pins that already have bindings are handled live by PinBindingUtil.onAfterChangeFromShape.
+   */
+  override onTranslateEnd(_initial: PinShape, shape: PinShape) {
+    const existingBindings = this.editor.getBindingsFromShape(shape.id, 'pin')
+    if (existingBindings.length > 0) return
+
+    const cx = shape.x + shape.props.w / 2
+    const cy = shape.y + shape.props.h / 2
+
+    const targets = this.editor
+      .getShapesAtPoint({ x: cx, y: cy }, { hitInside: true, margin: 0 })
+      .filter((s) => s.id !== shape.id && BINDABLE_TYPES.has(s.type))
+
+    for (const target of targets) {
+      this.editor.createBinding({
+        type: 'pin',
+        fromId: shape.id,
+        toId: target.id,
+        props: {
+          offsetX: (target as unknown as { x: number }).x - cx,
+          offsetY: (target as unknown as { y: number }).y - cy,
+        },
+      })
+    }
   }
 }
