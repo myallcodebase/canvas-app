@@ -1,4 +1,4 @@
-import { BindingUtil, type TLBaseBinding, type TLShapePartial, type TLUnknownShape } from 'tldraw'
+import { BindingUtil, type TLBaseBinding, type TLShapeId, type TLShapePartial, type TLUnknownShape } from 'tldraw'
 import type { PinBindingProps, PinShapeProps } from '@/types'
 
 export type PinBinding = TLBaseBinding<'pin', PinBindingProps>
@@ -10,24 +10,17 @@ const BINDABLE_TYPES = new Set(['quadrangle'])
  * A PinBinding links a PinShape (fromId) to a target shape (toId).
  *
  * Behavior:
- * - Moving a bound shape co-moves the pin and all sibling shapes.
- * - Moving the pin updates its bindings: shapes no longer under the pin are
+ * - Moving any shape co-moves the entire connected component: all shapes and
+ *   pins reachable through any chain of pin bindings move together.
+ * - Moving a pin updates its bindings: shapes no longer under the pin are
  *   released; shapes newly under the pin become attached.
  *
- * Re-entrancy:
- * _propagating — Map<toId, refCount> of shapes currently being co-moved.
- *   Reference-counted so that multiple pins sharing a sibling shape can each
- *   guard independently: the guard stays active until ALL in-flight microtasks
- *   for that shape have finished.
+ * Re-entrancy guards:
+ * _propagating — Set of shape IDs currently being co-moved. Prevents the
+ *   programmatic moves from triggering further propagation.
  *
- * _skipPin — Map<pinId, N>: when we programmatically move a pin inside
- *   onAfterChangeToShape, onAfterChangeFromShape fires once per binding
- *   (N times). We suppress all N firings.
- *
- * Both guards are set synchronously when a callback fires, then cleaned up
- * inside the deferred queueMicrotask. The updateShapes call itself is deferred
- * to avoid calling store mutations inside flushAtomicCallbacks, which triggers
- * "Maximum store update depth exceeded".
+ * _skipPin — Map<pinId, N>: when we programmatically move a pin, suppress
+ *   the N resulting onAfterChangeFromShape firings (one per binding).
  */
 export class PinBindingUtil extends BindingUtil<PinBinding> {
   static override type = 'pin' as const
@@ -39,7 +32,42 @@ export class PinBindingUtil extends BindingUtil<PinBinding> {
     return { offsetX: 0, offsetY: 0 }
   }
 
-  // ── A bound shape moved → move the pin + all sibling shapes ──────────────
+  /**
+   * BFS over the pin binding graph starting from startShapeId.
+   * Returns every shape and pin reachable through any chain of pins.
+   */
+  private findConnectedComponent(startShapeId: string): {
+    shapeIds: Set<string>
+    pinIds: Set<string>
+  } {
+    const shapeIds = new Set<string>()
+    const pinIds = new Set<string>()
+    const queue = [startShapeId]
+
+    while (queue.length > 0) {
+      const shapeId = queue.shift()!
+      if (shapeIds.has(shapeId)) continue
+      shapeIds.add(shapeId)
+
+      // All pins attached to this shape (shape is the toId)
+      const bindingsToShape = this.editor.getBindingsToShape(shapeId as TLShapeId, 'pin')
+      for (const binding of bindingsToShape) {
+        const pinId = binding.fromId
+        if (pinIds.has(pinId)) continue
+        pinIds.add(pinId)
+
+        // All shapes attached to this pin (siblings)
+        const bindingsFromPin = this.editor.getBindingsFromShape(pinId as TLShapeId, 'pin')
+        for (const b of bindingsFromPin) {
+          if (!shapeIds.has(b.toId)) queue.push(b.toId)
+        }
+      }
+    }
+
+    return { shapeIds, pinIds }
+  }
+
+  // ── A bound shape moved → move the entire connected component ────────────
 
   override onAfterChangeToShape({
     binding,
@@ -50,20 +78,39 @@ export class PinBindingUtil extends BindingUtil<PinBinding> {
     shapeBefore: TLUnknownShape
     shapeAfter: TLUnknownShape
   }): void {
-    // Shape is being co-moved by us — suppress re-entry.
+    // Guard: this shape is already being co-moved by us.
     if ((this._propagating.get(binding.toId) ?? 0) > 0) return
 
     const dx = (shapeAfter as { x: number }).x - (shapeBefore as { x: number }).x
     const dy = (shapeAfter as { y: number }).y - (shapeBefore as { y: number }).y
     if (dx === 0 && dy === 0) return
 
-    const allBindings = this.editor.getBindingsFromShape(binding.fromId, 'pin')
-    const siblingBindings = allBindings.filter((b) => b.toId !== binding.toId)
+    // Immediately mark the moved shape so that sibling pin bindings to the
+    // same shape (e.g. shape bound to 2 pins) don't trigger a second round.
+    this._propagating.set(binding.toId, (this._propagating.get(binding.toId) ?? 0) + 1)
+
+    // Find every shape and pin reachable from the moved shape.
+    const { shapeIds, pinIds } = this.findConnectedComponent(binding.toId)
+
+    // The shape that already moved — skip it in the update list.
+    shapeIds.delete(binding.toId)
 
     const updates: TLShapePartial[] = []
 
-    const pin = this.editor.getShape(binding.fromId)
-    if (pin) {
+    for (const shapeId of shapeIds) {
+      const shape = this.editor.getShape(shapeId as TLShapeId)
+      if (!shape) continue
+      updates.push({
+        id: shape.id,
+        type: shape.type,
+        x: (shape as { x: number }).x + dx,
+        y: (shape as { y: number }).y + dy,
+      } as TLShapePartial)
+    }
+
+    for (const pinId of pinIds) {
+      const pin = this.editor.getShape(pinId as TLShapeId)
+      if (!pin) continue
       updates.push({
         id: pin.id,
         type: pin.type,
@@ -72,38 +119,37 @@ export class PinBindingUtil extends BindingUtil<PinBinding> {
       } as TLShapePartial)
     }
 
-    for (const b of siblingBindings) {
-      const sibling = this.editor.getShape(b.toId)
-      if (!sibling) continue
-      updates.push({
-        id: sibling.id,
-        type: sibling.type,
-        x: (sibling as { x: number }).x + dx,
-        y: (sibling as { y: number }).y + dy,
-      } as TLShapePartial)
+    if (updates.length === 0) {
+      // Nothing else to move — still need to clean up the guard we set above.
+      queueMicrotask(() => {
+        const n = (this._propagating.get(binding.toId) ?? 1) - 1
+        if (n <= 0) this._propagating.delete(binding.toId)
+        else this._propagating.set(binding.toId, n)
+      })
+      return
     }
 
-    if (updates.length === 0) return
-
-    // Set up guards synchronously before queuing the microtask so they are
-    // already in place when tldraw fires any remaining synchronous callbacks
-    // for the current shape move. Reference-counted so that multiple pins
-    // sharing a sibling don't clear each other's guard prematurely.
-    for (const b of siblingBindings) {
-      this._propagating.set(b.toId, (this._propagating.get(b.toId) ?? 0) + 1)
+    // Guard all shapes we're about to move to suppress their callbacks.
+    for (const shapeId of shapeIds) {
+      this._propagating.set(shapeId, (this._propagating.get(shapeId) ?? 0) + 1)
     }
-    if (pin) this._skipPin.set(pin.id, allBindings.length)
 
-    // Defer the store mutation outside of flushAtomicCallbacks to avoid
-    // "Maximum store update depth exceeded".
+    // Suppress onAfterChangeFromShape for every pin we're moving
+    // (fires once per binding from that pin).
+    for (const pinId of pinIds) {
+      const bindings = this.editor.getBindingsFromShape(pinId, 'pin')
+      this._skipPin.set(pinId, (this._skipPin.get(pinId) ?? 0) + bindings.length)
+    }
+
     queueMicrotask(() => {
       try {
         this.editor.updateShapes(updates)
       } finally {
-        for (const b of siblingBindings) {
-          const n = (this._propagating.get(b.toId) ?? 1) - 1
-          if (n <= 0) this._propagating.delete(b.toId)
-          else this._propagating.set(b.toId, n)
+        // Clean up guards for the moved shape and all co-moved shapes.
+        for (const shapeId of [binding.toId, ...shapeIds]) {
+          const n = (this._propagating.get(shapeId) ?? 1) - 1
+          if (n <= 0) this._propagating.delete(shapeId)
+          else this._propagating.set(shapeId, n)
         }
       }
     })
@@ -154,8 +200,6 @@ export class PinBindingUtil extends BindingUtil<PinBinding> {
 
     if (toDelete.length === 0 && toAdd.length === 0) return
 
-    // Defer mutations to avoid calling createBinding/deleteBinding inside
-    // flushAtomicCallbacks, which causes "Maximum store update depth exceeded".
     queueMicrotask(() => {
       for (const b of toDelete) {
         this.editor.deleteBinding(b)
