@@ -62,15 +62,6 @@ export function adjustChunkZOrder(editor: Editor, anyChunkShapeId: TLShapeId): v
     }
   }
 
-  // Non-chunk index just above the topmost (for pin placement)
-  let aboveBound: IndexKey | null = null
-  for (let i = topmostPos + 1; i < sorted.length; i++) {
-    if (!shapeIds.has(sorted[i].id) && !pinIds.has(sorted[i].id)) {
-      aboveBound = sorted[i].index as IndexKey
-      break
-    }
-  }
-
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const updates: any[] = []
 
@@ -84,17 +75,12 @@ export function adjustChunkZOrder(editor: Editor, anyChunkShapeId: TLShapeId): v
     }
   }
 
-  // Move all pins to just above topmost
-  const pinArr = [...pinIds]
-  if (pinArr.length > 0) {
-    const indices = getIndicesBetween(topmost.index as IndexKey, aboveBound, pinArr.length)
-    for (let i = 0; i < pinArr.length; i++) {
-      const pin = editor.getShape(pinArr[i] as TLShapeId)
-      if (pin) updates.push({ id: pin.id, type: pin.type, index: indices[i] })
-    }
-  }
-
   if (updates.length > 0) editor.updateShapes(updates)
+
+  // Pins are always rendered above everything so the ghost is visible even when
+  // a higher-z shape from another chunk covers the pin's position.
+  const pinArr = [...pinIds]
+  if (pinArr.length > 0) editor.bringToFront(pinArr as TLShapeId[])
 }
 
 /**
@@ -140,37 +126,48 @@ export function setPinToFront(editor: Editor, pinId: TLShapeId) {
 }
 
 /**
- * Returns true when the given centre point (cx, cy) is covered by a shape that
- * belongs to a different chunk and has a higher z-index than the pin.
- * Pass explicit cx/cy to test a hypothetical position (e.g. during a drag).
+ * Returns true when the pin's centre is covered by a shape that belongs to a
+ * different chunk (or is unbound) and has a higher z-index than the pin's own
+ * chunk's topmost shape.
+ *
+ * Pins are always brought to the very front, so we compare external shapes
+ * against the chunk's topmost shape index (not the pin's own elevated index).
+ * An unattached pin is never considered obscured.
  */
-export function isPinObscured(
-  editor: Editor,
-  pinId: TLShapeId,
-  cx?: number,
-  cy?: number,
-): boolean {
+export function isPinObscured(editor: Editor, pinId: TLShapeId): boolean {
   const pin = editor.getShape(pinId)
   if (!pin) return false
 
   // biome-ignore lint/suspicious/noExplicitAny: tldraw internal API
-  const x = cx ?? ((pin as any).x + (pin as any).props.w / 2)
-  // biome-ignore lint/suspicious/noExplicitAny: tldraw internal API
-  const y = cy ?? ((pin as any).y + (pin as any).props.h / 2)
+  const bindingsFromPin = (editor as any).getBindingsFromShape(pinId, 'pin')
+  if (bindingsFromPin.length === 0) return false // unattached pins are never ghost
 
   // biome-ignore lint/suspicious/noExplicitAny: tldraw internal API
-  const bindingsFromPin = (editor as any).getBindingsFromShape(pinId, 'pin')
+  const cx = (pin as any).x + (pin as any).props.w / 2
+  // biome-ignore lint/suspicious/noExplicitAny: tldraw internal API
+  const cy = (pin as any).y + (pin as any).props.h / 2
+
+  // Build the full chunk and find its topmost shape index
   const chunkIds = new Set<string>([pinId])
+  let chunkTopmostIndex: IndexKey | null = null
   for (const b of bindingsFromPin) {
     const { shapeIds, pinIds } = findComponent(editor, b.toId as TLShapeId)
-    for (const id of shapeIds) chunkIds.add(id)
+    for (const id of shapeIds) {
+      chunkIds.add(id)
+      const s = editor.getShape(id as TLShapeId)
+      if (s && (chunkTopmostIndex === null || s.index > chunkTopmostIndex)) {
+        chunkTopmostIndex = s.index as IndexKey
+      }
+    }
     for (const id of pinIds) chunkIds.add(id)
   }
 
-  const shapesAtPoint = editor.getShapesAtPoint({ x, y }, { hitInside: true, margin: 0 })
+  if (!chunkTopmostIndex) return false
+
+  const shapesAtPoint = editor.getShapesAtPoint({ x: cx, y: cy }, { hitInside: true, margin: 0 })
   for (const s of shapesAtPoint) {
     if (chunkIds.has(s.id)) continue
-    if (s.index > pin.index) return true
+    if (s.index > chunkTopmostIndex) return true
   }
   return false
 }
