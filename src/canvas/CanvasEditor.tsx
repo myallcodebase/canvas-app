@@ -12,7 +12,7 @@ import { CameraTool } from './tools/CameraTool'
 import { CustomSelectTool } from './tools/CustomSelectTool'
 import { PinTool } from './tools/PinTool'
 import { QuadrangleTool } from './tools/QuadrangleTool'
-import { bringAllPinsToFront } from './tools/pinZOrder'
+import { bringAllPinsToFront, syncPinLocked } from './tools/pinZOrder'
 import { EmptyState, MenuBar } from './ui/MenuBar'
 
 const shapeUtils = [PdfPageShapeUtil, PinShapeUtil, CameraShapeUtil, QuadrangleShapeUtil]
@@ -25,8 +25,18 @@ const tools = [PinTool, CameraTool, QuadrangleTool, CustomSelectTool]
 function PinZSync() {
   const editor = useEditor()
   useEffect(() => {
+    let syncing = false
     return editor.store.listen(
-      () => { bringAllPinsToFront(editor) },
+      () => {
+        if (syncing) return
+        syncing = true
+        try {
+          bringAllPinsToFront(editor)
+          syncPinLocked(editor)
+        } finally {
+          syncing = false
+        }
+      },
       { scope: 'document', source: 'all' },
     )
   }, [editor])

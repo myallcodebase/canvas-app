@@ -119,6 +119,25 @@ export function setPinAboveBoundShapes(
 }
 
 /**
+ * Syncs isLocked on every pin: obscured pins are locked so the user cannot
+ * select or drag them independently. editor.updateShapes (chunk co-movement)
+ * bypasses isLocked, so co-movement still works normally.
+ */
+export function syncPinLocked(editor: Editor): void {
+  const pins = editor.getCurrentPageShapes().filter((s) => (s.type as string) === 'pin')
+  // biome-ignore lint/suspicious/noExplicitAny: tldraw shape partial
+  const updates: any[] = []
+  for (const pin of pins) {
+    const shouldLock = isPinObscured(editor, pin.id as TLShapeId)
+    // biome-ignore lint/suspicious/noExplicitAny: isLocked access
+    if ((pin as any).isLocked !== shouldLock) {
+      updates.push({ id: pin.id, type: pin.type, isLocked: shouldLock })
+    }
+  }
+  if (updates.length > 0) editor.updateShapes(updates)
+}
+
+/**
  * Brings every pin on the page to the very front so they are always visible.
  */
 export function bringAllPinsToFront(editor: Editor): void {

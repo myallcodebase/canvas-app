@@ -206,6 +206,7 @@ export class PinBindingUtil extends BindingUtil<PinBinding> {
 
   override onAfterChangeFromShape({
     binding,
+    shapeBefore,
     shapeAfter,
   }: {
     binding: PinBinding
@@ -213,6 +214,13 @@ export class PinBindingUtil extends BindingUtil<PinBinding> {
     shapeAfter: TLUnknownShape
   }): void {
     const pinId = binding.fromId
+
+    // Check position change FIRST — before consuming skipCount.
+    // Non-position changes (index from bringToFront, isLocked from syncPinLocked)
+    // must not consume the skip budget or trigger binding re-evaluation.
+    const dx = (shapeAfter as { x: number }).x - (shapeBefore as { x: number }).x
+    const dy = (shapeAfter as { y: number }).y - (shapeBefore as { y: number }).y
+    if (dx === 0 && dy === 0) return
 
     const skipCount = this._skipPin.get(pinId) ?? 0
     if (skipCount > 0) {
