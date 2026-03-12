@@ -1,5 +1,8 @@
 import { createShapeId, StateNode, type TLPointerEventInfo, Vec } from 'tldraw'
+import { useAppStore } from '@/store/appStore'
 import type { QuadrangleShape } from '../shapes/QuadrangleShapeUtil'
+
+const { setActiveTool } = useAppStore.getState()
 
 const MIN_SIZE = 10
 
@@ -35,7 +38,10 @@ class QuadrangleIdle extends StateNode {
   }
 
   override onKeyDown(info: { key: string }) {
-    if (info.key === 'Escape') this.editor.setCurrentTool('select')
+    if (info.key === 'Escape') {
+      this.editor.setCurrentTool('select')
+      setActiveTool('select')
+    }
   }
 }
 
@@ -86,6 +92,7 @@ class QuadrangleDragging extends StateNode {
       // Plain click with no drag — discard stub and switch to select
       this.editor.deleteShape(this.shapeId)
       this.editor.setCurrentTool('select')
+      setActiveTool('select')
       this.parent.transition('idle')
       return
     }
@@ -103,6 +110,7 @@ class QuadrangleDragging extends StateNode {
     if (info.key === 'Escape') {
       this.editor.deleteShape(this.shapeId)
       this.editor.setCurrentTool('select')
+      setActiveTool('select')
       this.parent.transition('idle')
     }
   }

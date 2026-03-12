@@ -1,5 +1,8 @@
 import { createShapeId, SelectTool, StateNode, type TLPointerEventInfo, Vec } from 'tldraw'
+import { useAppStore } from '@/store/appStore'
 import type { QuadrangleShape } from '../shapes/QuadrangleShapeUtil'
+
+const { setActiveTool } = useAppStore.getState()
 
 const MIN_SIZE = 10
 
@@ -39,6 +42,7 @@ class SelectPointingCanvas extends StateNode {
     if (!this.isDrawingQuad) {
       this.isDrawingQuad = true
       this.editor.setCursor({ type: 'cross', rotation: 0 })
+      setActiveTool('quadrangle')
       const { x, y } = this.origin
       this.editor.createShape<QuadrangleShape>({
         id: this.shapeId,
@@ -68,6 +72,7 @@ class SelectPointingCanvas extends StateNode {
   override onPointerUp(info: TLPointerEventInfo) {
     if (this.isDrawingQuad) {
       this.editor.setCursor({ type: 'default', rotation: 0 })
+      setActiveTool('select')
       if (!this.hasDragged) {
         this.editor.deleteShape(this.shapeId)
       }
@@ -108,6 +113,7 @@ class SelectPointingCanvas extends StateNode {
   override onInterrupt() {
     if (this.isDrawingQuad) {
       this.editor.setCursor({ type: 'default', rotation: 0 })
+      setActiveTool('select')
       this.editor.deleteShape(this.shapeId)
     }
     this.parent.transition('idle')
